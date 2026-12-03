@@ -1,0 +1,53 @@
+# Stack RustFS (S3-compatible) untuk file/media inventory.
+# Dipasang di Dokploy sebagai compose "rustfs" (project intertek-petro-inventory).
+# Kredensial diisi lewat env compose di Dokploy (RUSTFS_ACCESS_KEY / RUSTFS_SECRET_KEY).
+# Port host: 9010 = API S3, 9011 = konsol web (9000/9001 sudah dipakai project lain).
+services:
+  rustfs:
+    image: rustfs/rustfs:latest
+    restart: unless-stopped
+    command: /data
+    ports:
+      - "9010:9000"
+      - "9011:9001"
+    environment:
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+    volumes:
+      - ipi_rustfs_data:/data
+    networks:
+      default: {}
+      dokploy-network:
+        aliases:
+          - ipi-rustfs
+
+  # Sekali jalan: membuat bucket inventory-media
+  bucket-init:
+    image: amazon/aws-cli:latest
+    restart: "no"
+    depends_on:
+      - rustfs
+    environment:
+      AWS_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY}
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+          aws --endpoint-url http://rustfs:9000 s3 ls >/dev/null 2>&1 && break
+          sleep 3
+        done
+        aws --endpoint-url http://rustfs:9000 s3api head-bucket --bucket inventory-media 2>/dev/null \
+          || aws --endpoint-url http://rustfs:9000 s3 mb s3://inventory-media
+        echo "bucket siap"
+
+volumes:
+  ipi_rustfs_data:
+
+networks:
+  dokploy-network:
+    external: true

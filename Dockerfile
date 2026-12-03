@@ -1,18 +1,23 @@
-FROM node:22-slim
-
+# --- Tahap build: kompilasi modul native (better-sqlite3) ---
+FROM node:22-slim AS deps
 WORKDIR /app
-ENV NODE_ENV=production
-
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
+    && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
+# --- Tahap runtime ---
+FROM node:22-slim
+WORKDIR /app
+ENV NODE_ENV=production \
+    PORT=3000 \
+    DB_PATH=/app/data/inventory.db
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json ./
 COPY server ./server
 COPY public ./public
-
-ENV PORT=3000 \
-    DB_PATH=/app/data/inventory.db
 RUN mkdir -p /app/data
-VOLUME ["/app/data"]
 
 EXPOSE 3000
 
