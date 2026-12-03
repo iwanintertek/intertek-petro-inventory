@@ -149,3 +149,14 @@ Semua endpoint (kecuali login) butuh header `Authorization: Bearer <token>`.
 | GET | `/api/dashboard?area_id=&item_id=` | data dashboard |
 | GET | `/api/notifications` | notifikasi |
 | GET | `/api/export/stock.csv`, `/transactions.csv`, `/min-stock.csv` | export (buka di Excel) |
+
+## Deploy production (Dokploy)
+
+- Project Dokploy: `intertek-petro-inventory` (environment `production`), domain https://inventory.vector-intertek.web.id
+- Aplikasi `inventory-web`: build dari `Dockerfile`, sumber repo GitHub ini (branch `main`, via SSH deploy key).
+  Database SQLite disimpan di volume `ipi-data` → `/app/data`.
+- Compose `rustfs`: object storage S3-compatible dari `deploy/rustfs.compose.yml`
+  (API S3 port 9010, konsol web port 9011 di `/rustfs/console/`, bucket `inventory-media`).
+  Dari dalam aplikasi, RustFS dicapai di `http://ipi-rustfs:9000` (env `S3_*` sudah terpasang).
+- Kredensial (API key Dokploy, password admin, key RustFS) hanya ada di `.env` lokal & env Dokploy — jangan di-commit.
+- Deploy ulang setelah push: tombol **Deploy** di Dokploy (atau API `application.deploy`).
