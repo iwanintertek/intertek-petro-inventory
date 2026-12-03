@@ -159,4 +159,4 @@ Semua endpoint (kecuali login) butuh header `Authorization: Bearer <token>`.
   (API S3 port 9010, konsol web port 9011 di `/rustfs/console/`, bucket `inventory-media`).
   Dari dalam aplikasi, RustFS dicapai di `http://ipi-rustfs:9000` (env `S3_*` sudah terpasang).
 - Kredensial (API key Dokploy, password admin, key RustFS) hanya ada di `.env` lokal & env Dokploy — jangan di-commit.
-- Deploy ulang setelah push: tombol **Deploy** di Dokploy (atau API `application.deploy`).
+- Auto-deploy: setiap push ke `main` memicu deploy otomatis lewat webhook GitHub → Dokploy. Deploy manual tetap bisa lewat tombol **Deploy** di Dokploy.
