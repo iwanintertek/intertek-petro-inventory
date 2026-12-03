@@ -158,5 +158,8 @@ Semua endpoint (kecuali login) butuh header `Authorization: Bearer <token>`.
 - Compose `rustfs`: object storage S3-compatible dari `deploy/rustfs.compose.yml`
   (API S3 port 9010, konsol web port 9011 di `/rustfs/console/`, bucket `inventory-media`).
   Dari dalam aplikasi, RustFS dicapai di `http://ipi-rustfs:9000` (env `S3_*` sudah terpasang).
+- Compose `adminer`: Adminer dari `deploy/adminer.compose.yml` (port 9012), membuka file SQLite produksi
+  di volume `ipi-data`. Login: System **SQLite**, Database `/data/inventory.db`, password dari env compose.
+  Gunakan untuk MELIHAT data — perubahan stok tetap wajib lewat aplikasi (`recordTransaction`).
 - Kredensial (API key Dokploy, password admin, key RustFS) hanya ada di `.env` lokal & env Dokploy — jangan di-commit.
 - Auto-deploy: setiap push ke `main` memicu deploy otomatis lewat webhook GitHub → Dokploy. Deploy manual tetap bisa lewat tombol **Deploy** di Dokploy.

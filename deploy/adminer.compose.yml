@@ -1,0 +1,32 @@
+# Adminer untuk melihat database SQLite production (volume ipi-data milik aplikasi inventory-web).
+# Dipasang di Dokploy sebagai compose "adminer" (project intertek-petro-inventory).
+# Login: System = SQLite 3, Database = /data/inventory.db, Password = ADMINER_PASSWORD (env compose di Dokploy).
+# PERINGATAN: jangan ubah tabel stock/transactions dari sini — perubahan stok wajib lewat aplikasi
+# (recordTransaction) agar riwayat & notifikasi tetap konsisten.
+services:
+  adminer:
+    image: adminer:latest
+    restart: unless-stopped
+    user: root   # file SQLite (mode WAL) milik root, perlu akses tulis ke -shm/-wal walau hanya membaca
+    ports:
+      - "9012:8080"
+    environment:
+      ADMINER_PASSWORD: ${ADMINER_PASSWORD}
+      ADMINER_DESIGN: nette
+    configs:
+      - source: login_password
+        target: /var/www/html/plugins-enabled/login-password-less.php
+    volumes:
+      - ipi_data:/data
+
+configs:
+  login_password:
+    content: |
+      <?php
+      require_once('plugins/login-password-less.php');
+      return new AdminerLoginPasswordLess(password_hash(getenv('ADMINER_PASSWORD'), PASSWORD_DEFAULT));
+
+volumes:
+  ipi_data:
+    external: true
+    name: ipi-data
