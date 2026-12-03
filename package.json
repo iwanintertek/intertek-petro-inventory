@@ -1,0 +1,26 @@
+{
+  "name": "intertek-petro-inventory",
+  "version": "1.0.0",
+  "description": "Aplikasi inventory laboratorium: 4 area penyimpanan, scan barcode, stok minimum, notifikasi, grafik penggunaan.",
+  "private": true,
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "seed:demo": "node server/seed-demo.js",
+    "add-user": "node server/add-user.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "better-sqlite3": "^13.2.0",
+    "chart.js": "^4.6.2",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "html5-qrcode": "^2.3.8",
+    "jsbarcode": "^3.12.3",
+    "nodemailer": "^10.6.3"
+  }
+}
