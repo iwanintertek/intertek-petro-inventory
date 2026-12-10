@@ -61,4 +61,24 @@ function changePassword(userId, newPassword) {
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(String(newPassword), 10), userId);
 }
 
-module.exports = { login, logout, requireAuth, requireAdmin, createUser, changePassword, publicUser };
+/**
+ * Hapus akun secara permanen. Riwayat transaksi tetap ada (nama pengguna tersimpan di transactions.user_name),
+ * hanya tautan user_id yang dikosongkan. Tidak boleh menghapus akun sendiri atau admin aktif terakhir.
+ */
+function deleteUser(userId, actingUserId) {
+  const err = (status, msg) => Object.assign(new Error(msg), { status });
+  const u = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+  if (!u) throw err(404, 'Pengguna tidak ditemukan.');
+  if (u.id === actingUserId) throw err(400, 'Tidak bisa menghapus akun Anda sendiri.');
+  if (u.role === 'admin' && u.active) {
+    const admins = db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND active = 1").get().n;
+    if (admins <= 1) throw err(400, 'Tidak bisa menghapus admin aktif terakhir.');
+  }
+  db.transaction(() => {
+    db.prepare('UPDATE transactions SET user_name = COALESCE(user_name, ?), user_id = NULL WHERE user_id = ?').run(u.name, u.id);
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+    db.prepare('DELETE FROM users WHERE id = ?').run(u.id);
+  })();
+}
+
+module.exports = { login, logout, requireAuth, requireAdmin, createUser, changePassword, deleteUser, publicUser };

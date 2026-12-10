@@ -148,6 +148,10 @@ api.put('/users/:id', auth.requireAdmin, (req, res) => {
   if (password) auth.changePassword(u.id, password);
   res.json({ ok: true });
 });
+api.delete('/users/:id', auth.requireAdmin, (req, res) => {
+  auth.deleteUser(Number(req.params.id), req.user.id);
+  res.json({ ok: true });
+});
 
 // ---------- Export CSV ----------
 function sendCsv(res, filename, headers, rows) {

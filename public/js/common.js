@@ -85,7 +85,7 @@ function closeModal(id = 'modal-back') {
   if (id === 'scan-back' && window.__scanner) {
     const s = window.__scanner;
     window.__scanner = null;
-    s.stop().catch(() => {}).finally(() => { try { s.clear(); } catch { /* */ } });
+    s.stop().catch((e) => console.warn('[scan] stop gagal:', e)).finally(() => { try { s.clear(); } catch { /* */ } });
   }
   document.getElementById(id)?.remove();
 }
@@ -109,18 +109,72 @@ function scanBarcode() {
       </form>`, 'scan-back');
     m.querySelector('[data-close]').onclick = () => finish(null);
     m.querySelector('#manual-form').onsubmit = (e) => { e.preventDefault(); const v = e.target.code.value.trim(); if (v) finish(v); };
+    const showError = (err) => {
+      console.error('[scan] gagal:', err);
+      m.querySelector('#scan-region').innerHTML = `<p class="empty" style="color:#fff">Kamera tidak bisa dibuka: ${esc(err?.message || err)}.<br>Gunakan input manual atau scanner USB.</p>`;
+    };
     if (typeof Html5Qrcode === 'undefined') {
+      console.error('[scan] Html5Qrcode tidak termuat (cek /vendor/html5-qrcode.min.js)');
       m.querySelector('#scan-region').innerHTML = '<p class="empty" style="color:#fff">Library scanner tidak termuat (cek koneksi internet).</p>';
       return;
     }
-    const scanner = new Html5Qrcode('scan-region', { verbose: false, experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
-    window.__scanner = scanner;
-    scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 260, height: 140 } },
-      (text) => { if (navigator.vibrate) navigator.vibrate(80); finish(text.trim()); }, () => {})
-      .catch((err) => {
-        m.querySelector('#scan-region').innerHTML = `<p class="empty" style="color:#fff">Kamera tidak bisa dibuka: ${esc(err?.message || err)}.<br>Gunakan input manual atau scanner USB.</p>`;
-      });
+    startScanner(m, finish).catch(showError);
   });
+}
+
+// iPhone/iPad (termasuk iPad yang mengaku "Macintosh").
+const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+/**
+ * BarcodeDetector bawaan hanya dipakai bila browser benar-benar bisa membaca barcode 1D (CODE128 di label kita).
+ * html5-qrcode hanya mengecek `'BarcodeDetector' in window`; di Safari iOS dengan flag "Shape Detection API"
+ * objeknya ada tapi tidak mendukung format 1D, jadi separuh frame terbuang / konstruktornya bisa melempar error.
+ * Di Chrome Android hasilnya tetap true → perilaku tidak berubah.
+ */
+async function nativeDetectorUsable() {
+  try {
+    if (!('BarcodeDetector' in window) || typeof BarcodeDetector.getSupportedFormats !== 'function') return false;
+    const formats = await BarcodeDetector.getSupportedFormats();
+    console.log('[scan] BarcodeDetector formats:', formats);
+    return formats.includes('code_128') && formats.includes('qr_code');
+  } catch (e) {
+    console.warn('[scan] cek BarcodeDetector gagal:', e);
+    return false;
+  }
+}
+
+async function startScanner(m, finish) {
+  const useNative = await nativeDetectorUsable();
+  console.log(`[scan] mulai · iOS=${IS_IOS} · decoder=${useNative ? 'BarcodeDetector + ZXing' : 'ZXing (JS)'}`);
+  const scanner = new Html5Qrcode('scan-region', { verbose: false, experimentalFeatures: { useBarCodeDetectorIfSupported: useNative } });
+  window.__scanner = scanner;
+
+  const config = { fps: 10, qrbox: { width: 260, height: 140 } };
+  // iOS default-nya 640x480 → garis CODE128 terlalu kabur. Minta 1080p supaya barcode tetap tajam saat HP
+  // dipegang agak jauh (iPhone Pro tidak bisa fokus < ~15 cm). Android tidak diubah.
+  if (IS_IOS) config.videoConstraints = { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } };
+
+  // Callback ini dipanggil tiap frame yang gagal di-decode (normal saat barcode belum terlihat) → log dibatasi.
+  let attempts = 0, lastLog = 0;
+  const onFrameError = (msg) => {
+    attempts++;
+    const now = Date.now();
+    if (now - lastLog < 2000) return;
+    lastLog = now;
+    const v = document.querySelector('#scan-region video');
+    console.log(`[scan] decoder dipanggil ${attempts}x · frame ${v?.videoWidth}x${v?.videoHeight} · terakhir: ${msg}`);
+  };
+  const onSuccess = (text, result) => {
+    console.log('[scan] TERBACA:', text, '· format:', result?.result?.format?.formatName, '· setelah', attempts, 'percobaan');
+    if (navigator.vibrate) navigator.vibrate(80);
+    finish(text.trim());
+  };
+
+  await scanner.start({ facingMode: 'environment' }, config, onSuccess, onFrameError);
+  const v = document.querySelector('#scan-region video');
+  let settings = {};
+  try { settings = scanner.getRunningTrackSettings(); } catch (e) { console.warn('[scan] getRunningTrackSettings gagal:', e); }
+  console.log(`[scan] kamera aktif · track ${settings.width}x${settings.height} facing=${settings.facingMode} · video ${v?.videoWidth}x${v?.videoHeight} · readyState=${v?.readyState}`);
 }
 
 /** Cek notifikasi baru secara berkala + tampilkan notifikasi browser bila diizinkan. */

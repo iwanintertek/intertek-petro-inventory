@@ -522,7 +522,7 @@ async function renderUsers(el) {
         <div class="table-wrap"><table class="tbl"><thead><tr><th>Nama</th><th>Username</th><th>Peran</th><th>Status</th><th></th></tr></thead><tbody>
           ${users.map((u) => `<tr><td>${esc(u.name)}</td><td class="mono">${esc(u.username)}</td><td>${u.role === 'admin' ? 'Admin' : 'Staff'}</td>
             <td>${u.active ? statusPill('safe', 'Aktif') : statusPill('critical', 'Nonaktif')}</td>
-            <td style="display:flex;gap:12px"><button class="btn-link" data-pw="${u.id}">Reset password</button>${u.id !== App.user.id ? `<button class="btn-link" data-toggle="${u.id}" data-active="${u.active}">${u.active ? 'Nonaktifkan' : 'Aktifkan'}</button>` : ''}</td></tr>`).join('')}
+            <td style="display:flex;gap:12px"><button class="btn-link" data-pw="${u.id}">Reset password</button>${u.id !== App.user.id ? `<button class="btn-link" data-toggle="${u.id}" data-active="${u.active}">${u.active ? 'Nonaktifkan' : 'Aktifkan'}</button><button class="btn-link" style="color:var(--red)" data-del="${u.id}" data-name="${esc(u.name)}">Hapus akun</button>` : ''}</td></tr>`).join('')}
         </tbody></table></div>
       </div>
       <form class="card card-pad grow-1" id="user-form" style="display:flex;flex-direction:column;gap:12px">
@@ -545,5 +545,9 @@ async function renderUsers(el) {
   });
   el.querySelectorAll('[data-toggle]').forEach((b) => b.onclick = async () => {
     try { await api(`/users/${b.dataset.toggle}`, { method: 'PUT', body: { active: b.dataset.active !== '1' } }); route(); } catch (e) { toast(e.message, true); }
+  });
+  el.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
+    if (!window.confirm(`Hapus akun ${b.dataset.name} secara permanen?\nRiwayat transaksinya tetap tersimpan. Jika hanya ingin memblokir login sementara, pilih "Nonaktifkan".`)) return;
+    try { await api(`/users/${b.dataset.del}`, { method: 'DELETE' }); toast('Akun dihapus.'); route(); } catch (e) { toast(e.message, true); }
   });
 }
