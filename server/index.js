@@ -22,6 +22,9 @@ if (PUBLIC_HOST && OLD_HOSTS.size) {
   });
 }
 
+// Konektor Command Center (aktif bila HUB_KEY diisi). Dipasang sebelum express.json karena butuh body mentah untuk HMAC.
+app.use('/hub-api', require('./hub-api'));
+
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
