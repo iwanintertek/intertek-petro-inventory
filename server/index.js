@@ -9,6 +9,19 @@ const inv = require('./inventory');
 const auth = require('./auth');
 
 const app = express();
+
+// Redirect 301 dari domain lama ke domain utama (path & query ikut).
+// PUBLIC_HOST = domain utama, OLD_HOSTS = daftar domain lama dipisah koma.
+const PUBLIC_HOST = (process.env.PUBLIC_HOST || '').trim().toLowerCase();
+const OLD_HOSTS = new Set((process.env.OLD_HOSTS || '').split(',').map(h => h.trim().toLowerCase()).filter(Boolean));
+if (PUBLIC_HOST && OLD_HOSTS.size) {
+  app.use((req, res, next) => {
+    const host = (req.headers.host || '').split(':')[0].toLowerCase();
+    if (!OLD_HOSTS.has(host)) return next();
+    res.redirect(301, `https://${PUBLIC_HOST}${req.originalUrl}`);
+  });
+}
+
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 

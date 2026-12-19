@@ -152,7 +152,9 @@ Semua endpoint (kecuali login) butuh header `Authorization: Bearer <token>`.
 
 ## Deploy production (Dokploy)
 
-- Project Dokploy: `intertek-petro-inventory` (environment `production`), domain https://inventory.vector-intertek.web.id
+- Project Dokploy: `intertek-petro-inventory` (environment `production`), domain https://petchemocm-inventory.vectorsync.web.id
+  (domain lama https://inventory.vector-intertek.web.id di-redirect 301 ke domain baru, path & query ikut —
+  lewat env `PUBLIC_HOST` / `OLD_HOSTS` di aplikasi; domain lama tetap terdaftar di Dokploy agar sertifikat HTTPS-nya tetap aktif)
 - Aplikasi `inventory-web`: build dari `Dockerfile`, sumber repo GitHub ini (branch `main`, via SSH deploy key).
   Database SQLite disimpan di volume `ipi-data` → `/app/data`.
 - Compose `rustfs`: object storage S3-compatible dari `deploy/rustfs.compose.yml`
