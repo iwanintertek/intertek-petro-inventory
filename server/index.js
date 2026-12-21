@@ -26,7 +26,20 @@ if (PUBLIC_HOST && OLD_HOSTS.size) {
 app.use('/hub-api', require('./hub-api'));
 
 app.use(express.json({ limit: '1mb' }));
-app.use(express.static(path.join(__dirname, '..', 'public')));
+// Halaman HTML: tambahkan ?v=<versi> ke JS/CSS lokal agar browser & Cloudflare mengambil file baru setiap deploy.
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+const ASSET_VERSION = Date.now().toString(36);
+const HTML_PAGES = { '/': 'index.html', '/index.html': 'index.html', '/m': 'm/index.html', '/m/': 'm/index.html', '/m/index.html': 'm/index.html', '/label.html': 'label.html' };
+const htmlCache = {};
+app.get(Object.keys(HTML_PAGES), (req, res) => {
+  if (req.path === '/m') return res.redirect(301, '/m/');
+  const file = HTML_PAGES[req.path];
+  htmlCache[file] ??= require('fs').readFileSync(path.join(PUBLIC_DIR, file), 'utf8')
+    .replace(/((?:src|href)="\/(?:js|css)\/[^"?]+\.(?:js|css))"/g, `$1?v=${ASSET_VERSION}"`);
+  res.setHeader('Cache-Control', 'no-cache');
+  res.type('html').send(htmlCache[file]);
+});
+app.use(express.static(PUBLIC_DIR));
 
 // Health check untuk Docker / Dokploy
 app.get('/health', (req, res) => res.json({ ok: true }));
