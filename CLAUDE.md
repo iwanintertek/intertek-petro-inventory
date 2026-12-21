@@ -1,8 +1,10 @@
 # CLAUDE.md — panduan untuk Claude saat mengerjakan proyek ini
 
 ## Tentang proyek
-Intertek Petro Inventory: aplikasi inventory laboratorium (bahan kimia, consumable, alat) dengan 4 area penyimpanan tetap:
-Gudang Gedung J, Lemari Justrite Water Merah, Lemari Justrite Water Kuning, Lemari Justrite Mercury.
+Intertek Petro Inventory: aplikasi inventory laboratorium (bahan kimia, consumable, alat). Area penyimpanan bawaan (dibuat saat
+database kosong): Gudang Gedung J, Lemari Justrite Water Merah, Lemari Justrite Water Kuning, Lemari Justrite Mercury.
+Admin bisa menambah / mengubah / mengurutkan / menonaktifkan lokasi lewat menu "Lokasi Penyimpanan" (`#/areas`).
+Lokasi hanya bisa dinonaktifkan bila stoknya 0, dan hanya bisa dihapus bila belum pernah punya transaksi.
 Pengguna adalah staf lab di Indonesia — **semua teks antarmuka & pesan error dalam Bahasa Indonesia**.
 
 ## Stack
@@ -29,7 +31,7 @@ Pengguna adalah staf lab di Indonesia — **semua teks antarmuka & pesan error d
 ## Front-end
 - `public/js/common.js` berisi helper bersama: `api()`, `esc()` (WAJIB dipakai untuk setiap data yang masuk ke HTML),
   `scanBarcode()`, `openModal()`, `toast()`, `itemFormHtml()`.
-- `public/js/admin.js` — router hash (`#/dashboard`, `#/stock`, `#/in`, `#/out`, `#/items`, `#/min`, `#/users`).
+- `public/js/admin.js` — router hash (`#/dashboard`, `#/stock`, `#/in`, `#/out`, `#/items`, `#/min`, `#/areas`, `#/users`).
 - `public/js/mobile.js` — versi HP, layar: home, tx, reg, stock, notif, done.
 - Tema warna di `public/css/style.css` (`--navy #282F44`, `--gold #E6AF2E`, `--yellow #F5D061`, `--bg #ECECEC`).
   Merah hanya untuk status Kritis, biru untuk barang masuk / info.

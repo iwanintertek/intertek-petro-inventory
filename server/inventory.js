@@ -121,8 +121,8 @@ function stockByArea(areaId) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function listAreas() {
-  const areas = db.prepare('SELECT * FROM areas ORDER BY sort').all();
+function listAreas({ includeInactive = false } = {}) {
+  const areas = db.prepare(`SELECT * FROM areas ${includeInactive ? '' : 'WHERE active = 1'} ORDER BY sort, id`).all();
   const items = listItems();
   return areas.map((a) => {
     const inArea = items.filter((i) => (i.stock_by_area[a.id] || 0) > 0 || i.default_area_id === a.id);
@@ -150,6 +150,7 @@ function recordTransaction(input, user) {
   const areaId = Number(input.area_id || item.default_area_id);
   const area = db.prepare('SELECT * FROM areas WHERE id = ?').get(areaId);
   if (!area) throw httpError(400, 'Area penyimpanan tidak valid.');
+  if (!area.active) throw httpError(400, `${area.name} sudah dinonaktifkan. Pilih lokasi lain.`);
 
   const qty = Number(input.qty);
   if (!Number.isFinite(qty) || qty < 0 || (type !== 'ADJ' && qty === 0)) throw httpError(400, 'Jumlah tidak valid.');
@@ -340,6 +341,107 @@ function httpError(status, message) {
   return e;
 }
 
+// ---------- Kelola lokasi penyimpanan (admin) ----------
+const AREA_USAGE = `
+  SELECT a.*,
+    COALESCE((SELECT SUM(qty) FROM stock s WHERE s.area_id = a.id), 0) AS total_qty,
+    (SELECT COUNT(*) FROM stock s WHERE s.area_id = a.id AND s.qty <> 0) AS stocked_items,
+    (SELECT COUNT(*) FROM transactions t WHERE t.area_id = a.id) AS tx_count,
+    (SELECT COUNT(*) FROM items i WHERE i.default_area_id = a.id AND i.active = 1) AS default_items
+  FROM areas a`;
+
+function listAreasAdmin() {
+  return db.prepare(`${AREA_USAGE} ORDER BY a.sort, a.id`).all();
+}
+function getAreaAdmin(id) {
+  return db.prepare(`${AREA_USAGE} WHERE a.id = ?`).get(id);
+}
+
+function cleanArea(input, existing = {}) {
+  const pick = (k) => (input[k] !== undefined ? input[k] : existing[k]);
+  const name = String(pick('name') || '').trim();
+  if (!name) throw httpError(400, 'Nama lokasi wajib diisi.');
+  if (name.length > 80) throw httpError(400, 'Nama lokasi maksimal 80 karakter.');
+  const short = String(pick('short') || '').trim() || name.slice(0, 24);
+  if (short.length > 24) throw httpError(400, 'Nama singkat maksimal 24 karakter.');
+  const code = String(pick('code') || '').trim().toUpperCase();
+  if (!/^[A-Z0-9-]{2,10}$/.test(code)) throw httpError(400, 'Kode lokasi 2–10 karakter: huruf, angka atau tanda minus (cth. LAB2).');
+  const color = String(pick('color') || '#282F44').trim();
+  if (!/^#[0-9A-Fa-f]{6}$/.test(color)) throw httpError(400, 'Warna harus format #RRGGBB.');
+  const dupCode = db.prepare('SELECT 1 FROM areas WHERE code = ? COLLATE NOCASE AND id <> ?').get(code, existing.id || 0);
+  if (dupCode) throw httpError(400, `Kode ${code} sudah dipakai lokasi lain.`);
+  const dupName = db.prepare('SELECT 1 FROM areas WHERE name = ? COLLATE NOCASE AND id <> ?').get(name, existing.id || 0);
+  if (dupName) throw httpError(400, `Lokasi "${name}" sudah ada.`);
+  return { code, name, short, color };
+}
+
+function createArea(input) {
+  const a = cleanArea(input);
+  const sort = (db.prepare('SELECT MAX(sort) AS m FROM areas').get().m || 0) + 1;
+  const info = db.prepare('INSERT INTO areas (code, name, short, color, sort, active) VALUES (?, ?, ?, ?, ?, 1)')
+    .run(a.code, a.name, a.short, a.color, sort);
+  return getAreaAdmin(info.lastInsertRowid);
+}
+
+/** Ubah data lokasi. input.active = false menonaktifkan (hanya bila stok di lokasi itu 0). */
+function updateArea(id, input) {
+  const area = getAreaAdmin(id);
+  if (!area) throw httpError(404, 'Lokasi tidak ditemukan.');
+  const a = cleanArea(input, area);
+  let active = area.active;
+  let clearedDefaults = 0;
+  if (input.active !== undefined) {
+    active = input.active ? 1 : 0;
+    if (!active && area.active) {
+      if (area.stocked_items > 0) {
+        throw httpError(400, `${area.name} masih menyimpan ${area.stocked_items} jenis barang. Pindahkan / keluarkan stoknya dulu sebelum dinonaktifkan.`);
+      }
+      if (db.prepare('SELECT COUNT(*) AS n FROM areas WHERE active = 1 AND id <> ?').get(area.id).n === 0) {
+        throw httpError(400, 'Minimal harus ada satu lokasi aktif.');
+      }
+    }
+  }
+  db.transaction(() => {
+    db.prepare('UPDATE areas SET code = ?, name = ?, short = ?, color = ?, active = ? WHERE id = ?')
+      .run(a.code, a.name, a.short, a.color, active, area.id);
+    if (!active && area.active) {
+      clearedDefaults = db.prepare('UPDATE items SET default_area_id = NULL WHERE default_area_id = ?').run(area.id).changes;
+    }
+  })();
+  return { ...getAreaAdmin(area.id), cleared_defaults: clearedDefaults };
+}
+
+/** Geser urutan tampil lokasi (dir = -1 naik, +1 turun). */
+function moveArea(id, dir) {
+  const list = db.prepare('SELECT id FROM areas ORDER BY sort, id').all().map((r) => r.id);
+  const i = list.indexOf(Number(id));
+  if (i < 0) throw httpError(404, 'Lokasi tidak ditemukan.');
+  const j = i + (dir < 0 ? -1 : 1);
+  if (j < 0 || j >= list.length) return listAreasAdmin();
+  [list[i], list[j]] = [list[j], list[i]];
+  const upd = db.prepare('UPDATE areas SET sort = ? WHERE id = ?');
+  db.transaction(() => list.forEach((aid, idx) => upd.run(idx + 1, aid)))();
+  return listAreasAdmin();
+}
+
+/** Hapus permanen: hanya untuk lokasi yang belum pernah dipakai (tanpa stok & riwayat transaksi). */
+function deleteArea(id) {
+  const area = getAreaAdmin(id);
+  if (!area) throw httpError(404, 'Lokasi tidak ditemukan.');
+  if (area.stocked_items > 0 || area.tx_count > 0) {
+    throw httpError(400, `${area.name} sudah punya riwayat transaksi, jadi tidak bisa dihapus. Gunakan "Nonaktifkan".`);
+  }
+  if (db.prepare('SELECT COUNT(*) AS n FROM areas WHERE active = 1 AND id <> ?').get(area.id).n === 0) {
+    throw httpError(400, 'Minimal harus ada satu lokasi aktif.');
+  }
+  db.transaction(() => {
+    db.prepare('UPDATE items SET default_area_id = NULL WHERE default_area_id = ?').run(area.id);
+    db.prepare('UPDATE notifications SET area_id = NULL WHERE area_id = ?').run(area.id);
+    db.prepare('DELETE FROM stock WHERE area_id = ?').run(area.id);
+    db.prepare('DELETE FROM areas WHERE id = ?').run(area.id);
+  })();
+}
+
 // ---------- Dokumen SDS / COA per jenis barang ----------
 const storage = require('./storage');
 const DOC_KINDS = { sds: 'SDS', coa: 'COA' };
@@ -396,6 +498,7 @@ async function readItemDoc(itemId, kind) {
 }
 
 module.exports = {
+  listAreasAdmin, createArea, updateArea, moveArea, deleteArea,
   saveItemDoc, deleteItemDoc, readItemDoc, DOC_MAX_BYTES,
   stockStatus, listItems, getItem, getItemByCode, stockByArea, listAreas,
   recordTransaction, listTransactions, checkExpiry, usageSeries, dashboard, minStockList,

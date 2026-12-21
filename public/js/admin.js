@@ -17,12 +17,13 @@ const ICON = {
 const svg = (name, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${ICON[name]}</svg>`;
 
 const PAGES = {
-  dashboard: { title: 'Dashboard', sub: 'Ringkasan stok 4 area penyimpanan', render: renderDashboard },
+  dashboard: { title: 'Dashboard', sub: () => `Ringkasan stok ${state.areas.length} area penyimpanan`, render: renderDashboard },
   stock: { title: 'Stok per Lemari', sub: 'Posisi stok terkini di setiap area penyimpanan', render: renderStock },
   in: { title: 'Barang Masuk', sub: 'Catat penerimaan barang dengan scan barcode', render: (el) => renderTxPage(el, 'IN') },
   out: { title: 'Barang Keluar', sub: 'Catat pemakaian barang dengan scan barcode', render: (el) => renderTxPage(el, 'OUT') },
   items: { title: 'Database Jenis Barang', sub: 'Master data bahan kimia, consumable & alat', render: renderItems },
   min: { title: 'Stok Minimum (Buffer)', sub: 'Barang yang perlu segera dipesan ulang', render: renderMin },
+  areas: { title: 'Lokasi Penyimpanan', sub: 'Tambah, ubah & urutkan lemari / area penyimpanan', render: renderAreas },
   users: { title: 'Pengguna', sub: 'Akun yang bisa login ke aplikasi', render: renderUsers }
 };
 
@@ -49,7 +50,7 @@ function renderShell() {
     ['dashboard', 'Dashboard', 'dashboard'], ['stock', 'Stok per Lemari', 'stock'], ['in', 'Barang Masuk', 'in'],
     ['out', 'Barang Keluar', 'out'], ['items', 'Database Jenis Barang', 'items'], ['min', 'Stok Minimum', 'min']
   ];
-  if (u.role === 'admin') nav.push(['users', 'Pengguna', 'users']);
+  if (u.role === 'admin') nav.push(['areas', 'Lokasi Penyimpanan', 'stock'], ['users', 'Pengguna', 'users']);
   root.innerHTML = `
   <div class="shell">
     <aside class="sidebar no-print">
@@ -96,7 +97,7 @@ function route() {
   const page = PAGES[key] || PAGES.dashboard;
   root.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === key));
   root.querySelector('#page-title').textContent = page.title;
-  root.querySelector('#page-sub').textContent = page.sub;
+  root.querySelector('#page-sub').textContent = typeof page.sub === 'function' ? page.sub() : page.sub;
   state.notifOpen = false;
   renderNotifPanel();
   if (state.chart) { state.chart.destroy(); state.chart = null; }
@@ -542,6 +543,107 @@ async function renderMin(el) {
 }
 
 // ---------- Pengguna ----------
+// ---------- Lokasi penyimpanan (admin) ----------
+const AREA_COLORS = ['#282F44', '#5A6178', '#98A2B3', '#E6AF2E', '#F5D061', '#2E90FA', '#12B76A', '#7A5AF8', '#F79009', '#D92D20'];
+
+/** Muat ulang daftar lokasi aktif lalu gambar ulang sidebar & halaman. */
+async function reloadAreas() {
+  state.areas = await api('/areas');
+  renderShell();
+  renderNotifBadge();
+  route();
+}
+
+async function renderAreas(el) {
+  const areas = await api('/areas/manage');
+  el.innerHTML = `
+    <div class="row">
+      <div class="card grow-2" style="overflow:hidden">
+        <div class="card-head"><div><div class="card-title">Daftar lokasi</div>
+          <div class="muted" style="font-size:13px">${areas.filter((a) => a.active).length} aktif dari ${areas.length} lokasi · urutan di sini = urutan di menu & pilihan lokasi</div></div></div>
+        <div class="table-wrap"><table class="tbl"><thead><tr><th>Urutan</th><th>Lokasi</th><th>Kode</th><th>Isi</th><th>Status</th><th></th></tr></thead><tbody>
+          ${areas.map((a, i) => `<tr style="${a.active ? '' : 'opacity:.6'}">
+            <td><div style="display:flex;gap:4px">
+              <button class="btn btn-light area-move" data-move="${a.id}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Naikkan ${esc(a.name)}">▲</button>
+              <button class="btn btn-light area-move" data-move="${a.id}" data-dir="1" ${i === areas.length - 1 ? 'disabled' : ''} aria-label="Turunkan ${esc(a.name)}">▼</button></div></td>
+            <td><div style="display:flex;gap:10px;align-items:center"><span class="area-swatch" style="background:${esc(a.color)}"></span>
+              <div><div style="font-weight:600">${esc(a.name)}</div><div class="muted" style="font-size:12px">Singkat: ${esc(a.short)}</div></div></div></td>
+            <td class="mono">${esc(a.code)}</td>
+            <td style="font-size:13px">${a.stocked_items} jenis barang<br><span class="muted">${a.tx_count} transaksi</span></td>
+            <td>${a.active ? statusPill('safe', 'Aktif') : '<span class="pill" style="background:var(--bg);color:var(--muted)">Nonaktif</span>'}</td>
+            <td><div style="display:flex;gap:12px;flex-wrap:wrap">
+              <button class="btn-link" data-edit-area="${a.id}">Edit</button>
+              <button class="btn-link" data-toggle-area="${a.id}">${a.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+              ${a.tx_count === 0 && a.stocked_items === 0 ? `<button class="btn-link" data-del-area="${a.id}">Hapus</button>` : ''}</div></td></tr>`).join('')}
+        </tbody></table></div>
+      </div>
+      <form class="card card-pad grow-1" id="area-form" style="display:flex;flex-direction:column;gap:12px">
+        <div class="card-title">Tambah lokasi baru</div>
+        ${areaFormFields({ color: AREA_COLORS[areas.length % AREA_COLORS.length] })}
+        <button class="btn btn-primary">Tambah lokasi</button>
+        <p class="muted" style="margin:0;font-size:12px">Lokasi yang sudah punya riwayat transaksi tidak bisa dihapus, hanya dinonaktifkan (stoknya harus 0).</p>
+      </form>
+    </div>`;
+  bindAreaForm(el.querySelector('#area-form'));
+  el.querySelector('#area-form').onsubmit = async (e) => {
+    e.preventDefault();
+    try { const a = await api('/areas', { method: 'POST', body: formData(e.target) }); toast(`Lokasi ${a.name} ditambahkan.`); reloadAreas(); }
+    catch (err) { toast(err.message, true); }
+  };
+  el.querySelectorAll('[data-move]').forEach((b) => b.onclick = async () => {
+    try { await api(`/areas/${b.dataset.move}/move`, { method: 'POST', body: { dir: Number(b.dataset.dir) } }); reloadAreas(); }
+    catch (err) { toast(err.message, true); }
+  });
+  el.querySelectorAll('[data-edit-area]').forEach((b) => b.onclick = () => openAreaModal(areas.find((a) => a.id === Number(b.dataset.editArea))));
+  el.querySelectorAll('[data-toggle-area]').forEach((b) => b.onclick = async () => {
+    const a = areas.find((x) => x.id === Number(b.dataset.toggleArea));
+    if (a.active && !window.confirm(`Nonaktifkan ${a.name}?\nLokasi ini tidak bisa dipilih lagi untuk barang masuk/keluar. Riwayat transaksinya tetap tersimpan.${a.default_items ? `\n${a.default_items} barang dengan lokasi default di sini akan dikosongkan lokasi default-nya.` : ''}`)) return;
+    try {
+      const r = await api(`/areas/${a.id}`, { method: 'PUT', body: { active: !a.active } });
+      toast(`${a.name} ${r.active ? 'diaktifkan' : 'dinonaktifkan'}.${r.cleared_defaults ? ` Lokasi default ${r.cleared_defaults} barang dikosongkan.` : ''}`);
+      reloadAreas();
+    } catch (err) { toast(err.message, true); }
+  });
+  el.querySelectorAll('[data-del-area]').forEach((b) => b.onclick = async () => {
+    const a = areas.find((x) => x.id === Number(b.dataset.delArea));
+    if (!window.confirm(`Hapus lokasi ${a.name} secara permanen?`)) return;
+    try { await api(`/areas/${a.id}`, { method: 'DELETE' }); toast(`Lokasi ${a.name} dihapus.`); reloadAreas(); }
+    catch (err) { toast(err.message, true); }
+  });
+}
+
+function areaFormFields(a = {}) {
+  return `
+    <label><span class="lbl">Nama lokasi *</span><input class="inp" name="name" required maxlength="80" value="${esc(a.name || '')}" placeholder="cth. Lemari Asam Lab 2"></label>
+    <label><span class="lbl">Nama singkat (untuk tombol & tabel)</span><input class="inp" name="short" maxlength="24" value="${esc(a.short || '')}" placeholder="cth. Asam Lab 2"></label>
+    <label><span class="lbl">Kode * (2–10 huruf/angka)</span><input class="inp mono" name="code" required maxlength="10" value="${esc(a.code || '')}" placeholder="cth. LAB2" style="text-transform:uppercase" autocomplete="off"></label>
+    <div><span class="lbl">Warna penanda</span>
+      <div class="area-colors">${AREA_COLORS.map((c) => `<button type="button" class="area-color ${c.toLowerCase() === String(a.color || '').toLowerCase() ? 'active' : ''}" data-color="${c}" style="background:${c}" aria-label="Warna ${c}"></button>`).join('')}
+        <input type="color" name="color" value="${esc(a.color || '#282F44')}" aria-label="Warna lain"></div></div>`;
+}
+function bindAreaForm(form) {
+  const input = form.querySelector('[name=color]');
+  const mark = () => form.querySelectorAll('[data-color]').forEach((b) => b.classList.toggle('active', b.dataset.color.toLowerCase() === input.value.toLowerCase()));
+  form.querySelectorAll('[data-color]').forEach((b) => b.onclick = () => { input.value = b.dataset.color; mark(); });
+  input.oninput = mark;
+}
+function openAreaModal(a) {
+  const m = openModal(`
+    <div class="modal-head"><h2 style="font-size:18px">Edit lokasi</h2><button class="btn btn-light" data-close>Tutup</button></div>
+    <form id="area-edit" style="display:flex;flex-direction:column;gap:12px">
+      ${areaFormFields(a)}
+      <button class="btn btn-primary">Simpan perubahan</button>
+    </form>`);
+  m.querySelector('[data-close]').onclick = () => closeModal();
+  const form = m.querySelector('#area-edit');
+  bindAreaForm(form);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api(`/areas/${a.id}`, { method: 'PUT', body: formData(form) }); closeModal(); toast('Perubahan lokasi disimpan.'); reloadAreas(); }
+    catch (err) { toast(err.message, true); }
+  };
+}
+
 async function renderUsers(el) {
   const users = await api('/users');
   el.innerHTML = `

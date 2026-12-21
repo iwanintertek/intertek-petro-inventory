@@ -105,8 +105,12 @@ CREATE INDEX IF NOT EXISTS idx_notif_dedupe ON notifications(dedupe_key, is_read
     }
   }
 }
+{
+  const cols = new Set(db.prepare('PRAGMA table_info(areas)').all().map((c) => c.name));
+  if (!cols.has('active')) db.exec('ALTER TABLE areas ADD COLUMN active INTEGER NOT NULL DEFAULT 1');
+}
 
-// --- Data awal: 4 area penyimpanan + akun admin ---
+// --- Data awal: 4 area penyimpanan (bawaan) + akun admin ---
 const AREAS = [
   { code: 'GJ', name: 'Gudang Gedung J', short: 'Gudang J', color: '#5A6178', sort: 1 },
   { code: 'JWM', name: 'Lemari Justrite Water Merah', short: 'Justrite Merah', color: '#D92D20', sort: 2 },
@@ -117,7 +121,8 @@ const AREAS = [
 const insertArea = db.prepare(
   'INSERT OR IGNORE INTO areas (code, name, short, color, sort) VALUES (@code, @name, @short, @color, @sort)'
 );
-for (const a of AREAS) insertArea.run(a);
+// Hanya saat database masih kosong: setelah itu lokasi dikelola admin dari menu "Lokasi Penyimpanan".
+if (db.prepare('SELECT COUNT(*) AS n FROM areas').get().n === 0) for (const a of AREAS) insertArea.run(a);
 
 const userCount = db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
 if (userCount === 0) {

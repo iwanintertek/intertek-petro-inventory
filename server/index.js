@@ -73,6 +73,11 @@ api.post('/me/password', (req, res) => { auth.changePassword(req.user.id, req.bo
 
 // ---------- Area ----------
 api.get('/areas', (req, res) => res.json(inv.listAreas()));
+api.get('/areas/manage', auth.requireAdmin, (req, res) => res.json(inv.listAreasAdmin()));
+api.post('/areas', auth.requireAdmin, (req, res) => res.status(201).json(inv.createArea(req.body)));
+api.put('/areas/:id', auth.requireAdmin, (req, res) => res.json(inv.updateArea(req.params.id, req.body)));
+api.post('/areas/:id/move', auth.requireAdmin, (req, res) => res.json(inv.moveArea(req.params.id, Number(req.body.dir))));
+api.delete('/areas/:id', auth.requireAdmin, (req, res) => { inv.deleteArea(req.params.id); res.json({ ok: true }); });
 
 // ---------- Barang (database jenis barang) ----------
 api.get('/items', (req, res) => res.json(inv.listItems({ q: req.query.q, includeInactive: req.query.all === '1' })));

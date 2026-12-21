@@ -149,3 +149,12 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .m-docs a.open { background: var(--navy); color: #fff; }
 .m-docs a.dl { background: #fff; color: var(--navy); border: 1px solid var(--line-2); }
 .m-docs .none { grid-column: span 2; font-size: 13px; }
+
+/* Lokasi penyimpanan */
+.area-swatch { width: 18px; height: 18px; border-radius: 5px; flex: none; border: 1px solid #0000001a; }
+.area-move { min-height: 44px; min-width: 44px; padding: 0; font-size: 12px; }
+.area-move:disabled { opacity: .35; cursor: default; }
+.area-colors { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.area-color { width: 44px; height: 44px; border-radius: 8px; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line-2); cursor: pointer; }
+.area-color.active { box-shadow: 0 0 0 3px var(--navy); }
+.area-colors input[type=color] { width: 44px; height: 44px; border: 1px solid var(--line-2); border-radius: 8px; padding: 2px; background: #fff; cursor: pointer; }
