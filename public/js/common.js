@@ -32,6 +32,41 @@ function download(path) {
   window.location.href = '/api' + path + sep + 'token=' + encodeURIComponent(App.token);
 }
 
+// ---------- Dokumen SDS / COA ----------
+const DOC_KINDS = [['sds', 'SDS'], ['coa', 'COA']];
+const DOC_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,application/pdf,image/*';
+/** URL untuk membuka (inline) atau mengunduh dokumen barang. */
+function docUrl(item, kind, dl = false) {
+  return `/api/items/${item.id}/docs/${kind}?token=${encodeURIComponent(App.token)}${dl ? '&download=1' : ''}`;
+}
+/** Pilih file lalu upload sebagai SDS/COA. Mengembalikan barang terbaru, atau null bila batal. */
+function pickAndUploadDoc(item, kind) {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = DOC_ACCEPT;
+    input.onchange = async () => {
+      const file = input.files[0];
+      if (!file) return resolve(null);
+      if (file.size > 20 * 1024 * 1024) return reject(new Error('Ukuran file maksimal 20 MB.'));
+      const EXT = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', doc: 'application/msword',
+        docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+      const type = file.type || EXT[file.name.split('.').pop().toLowerCase()] || 'application/octet-stream';
+      try {
+        const res = await fetch(`/api/items/${item.id}/docs/${kind}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': type, 'X-Filename': encodeURIComponent(file.name), Authorization: 'Bearer ' + App.token },
+          body: file
+        });
+        const data = res.headers.get('content-type')?.includes('json') ? await res.json() : {};
+        if (!res.ok) throw new Error(data.error || 'Upload gagal.');
+        resolve(data);
+      } catch (e) { reject(e); }
+    };
+    input.click();
+  });
+}
+
 /** Escape teks sebelum dimasukkan ke HTML. */
 function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

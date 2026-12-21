@@ -134,3 +134,18 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .chart-box { position: relative; height: 260px; }
 
 @media print { .no-print { display: none !important; } }
+
+/* Dokumen SDS / COA */
+.doc-cell { display: flex; flex-direction: column; gap: 6px; min-width: 150px; }
+.doc-row { display: flex; gap: 10px; align-items: center; font-size: 12px; }
+.doc-chip { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.doc-chip.has { background: var(--navy); color: #fff; min-width: 48px; }
+.doc-chip.up { background: #fff; color: var(--navy); border: 1px dashed var(--line-2); }
+.doc-chip.up:hover { border-color: var(--navy); }
+.doc-del { color: var(--muted, #667085); font-weight: 500; }
+.m-docs { display: grid; grid-template-columns: auto 1fr 1fr; gap: 8px; align-items: center; }
+.m-docs .lbl-doc { font-weight: 700; font-size: 14px; color: var(--navy); min-width: 44px; }
+.m-docs a { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 8px; font-weight: 600; font-size: 14px; text-decoration: none; }
+.m-docs a.open { background: var(--navy); color: #fff; }
+.m-docs a.dl { background: #fff; color: var(--navy); border: 1px solid var(--line-2); }
+.m-docs .none { grid-column: span 2; font-size: 13px; }

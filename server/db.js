@@ -95,6 +95,17 @@ CREATE TABLE IF NOT EXISTS notifications (
 CREATE INDEX IF NOT EXISTS idx_notif_dedupe ON notifications(dedupe_key, is_read);
 `);
 
+// --- Migrasi aman (boleh dijalankan berulang): kolom dokumen SDS & COA per jenis barang ---
+{
+  const cols = new Set(db.prepare('PRAGMA table_info(items)').all().map((c) => c.name));
+  for (const kind of ['sds', 'coa']) {
+    for (const [suffix, type] of [['key', 'TEXT'], ['name', 'TEXT'], ['type', 'TEXT'], ['uploaded_at', 'TEXT']]) {
+      const col = `${kind}_${suffix}`;
+      if (!cols.has(col)) db.exec(`ALTER TABLE items ADD COLUMN ${col} ${type}`);
+    }
+  }
+}
+
 // --- Data awal: 4 area penyimpanan + akun admin ---
 const AREAS = [
   { code: 'GJ', name: 'Gudang Gedung J', short: 'Gudang J', color: '#5A6178', sort: 1 },

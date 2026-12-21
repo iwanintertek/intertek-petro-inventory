@@ -21,6 +21,8 @@ Pengguna adalah staf lab di Indonesia — **semua teks antarmuka & pesan error d
 - `min_stock` adalah buffer untuk TOTAL stok barang di semua area.
 - Status stok: `critical` (≤50% min), `low` (<min), `near` (<125% min), `safe`.
 - Anomali: pemakaian hari ini > `ANOMALY_FACTOR` × rata-rata harian 14 hari (butuh ≥3 hari riwayat).
+- Dokumen SDS/COA per jenis barang: kolom `sds_*`/`coa_*` di `items`, file lewat `server/storage.js`
+  (S3/RustFS bila `S3_ENDPOINT` diisi, jika tidak disk `data/files/`). Upload/hapus = admin; buka/unduh = semua user.
 - Notifikasi lewat `createNotification()` di `server/notify.js` (punya `dedupeKey` agar tidak spam).
 - Auth: token Bearer di tabel `sessions`; peran `admin` dan `staff`. Penyesuaian stok (ADJ), edit barang, kelola user = admin.
 

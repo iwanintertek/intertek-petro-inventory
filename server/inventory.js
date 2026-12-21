@@ -340,7 +340,63 @@ function httpError(status, message) {
   return e;
 }
 
+// ---------- Dokumen SDS / COA per jenis barang ----------
+const storage = require('./storage');
+const DOC_KINDS = { sds: 'SDS', coa: 'COA' };
+const DOC_TYPES = {
+  'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
+  'application/msword': 'doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx'
+};
+const DOC_MAX_BYTES = 20 * 1024 * 1024;
+
+function docKind(kind) {
+  const k = String(kind || '').toLowerCase();
+  if (!DOC_KINDS[k]) throw httpError(400, 'Jenis dokumen harus SDS atau COA.');
+  return k;
+}
+
+/** Simpan / ganti dokumen SDS atau COA untuk satu barang. */
+async function saveItemDoc(itemId, kind, { buffer, contentType, filename }) {
+  const k = docKind(kind);
+  const item = db.prepare('SELECT * FROM items WHERE id = ?').get(itemId);
+  if (!item) throw httpError(404, 'Barang tidak ditemukan.');
+  if (!buffer || !buffer.length) throw httpError(400, 'File kosong.');
+  if (buffer.length > DOC_MAX_BYTES) throw httpError(400, 'Ukuran file maksimal 20 MB.');
+  const type = String(contentType || '').split(';')[0].trim().toLowerCase();
+  const ext = DOC_TYPES[type];
+  if (!ext) throw httpError(400, 'Format file harus PDF, gambar (JPG/PNG/WEBP) atau Word.');
+  const name = String(filename || `${DOC_KINDS[k]}-${item.code}.${ext}`).replace(/[\r\n"\\/]/g, '_').slice(0, 150);
+  const key = `items/${item.id}/${k}-${Date.now()}.${ext}`;
+  await storage.put(key, buffer, type);
+  db.prepare(`UPDATE items SET ${k}_key = ?, ${k}_name = ?, ${k}_type = ?, ${k}_uploaded_at = datetime('now','localtime') WHERE id = ?`)
+    .run(key, name, type, item.id);
+  if (item[`${k}_key`]) storage.remove(item[`${k}_key`]).catch((e) => console.warn('[docs] hapus file lama gagal:', e.message));
+  return getItem(item.id);
+}
+
+async function deleteItemDoc(itemId, kind) {
+  const k = docKind(kind);
+  const item = db.prepare('SELECT * FROM items WHERE id = ?').get(itemId);
+  if (!item) throw httpError(404, 'Barang tidak ditemukan.');
+  if (!item[`${k}_key`]) throw httpError(404, `${DOC_KINDS[k]} belum diupload.`);
+  db.prepare(`UPDATE items SET ${k}_key = NULL, ${k}_name = NULL, ${k}_type = NULL, ${k}_uploaded_at = NULL WHERE id = ?`).run(item.id);
+  await storage.remove(item[`${k}_key`]).catch((e) => console.warn('[docs] hapus file gagal:', e.message));
+  return getItem(item.id);
+}
+
+/** Ambil isi dokumen: { buffer, type, name }. */
+async function readItemDoc(itemId, kind) {
+  const k = docKind(kind);
+  const item = db.prepare('SELECT * FROM items WHERE id = ?').get(itemId);
+  if (!item) throw httpError(404, 'Barang tidak ditemukan.');
+  if (!item[`${k}_key`]) throw httpError(404, `${DOC_KINDS[k]} untuk ${item.name} belum diupload.`);
+  const buffer = await storage.get(item[`${k}_key`]);
+  if (!buffer) throw httpError(404, `File ${DOC_KINDS[k]} tidak ditemukan di penyimpanan.`);
+  return { buffer, type: item[`${k}_type`] || 'application/octet-stream', name: item[`${k}_name`] };
+}
+
 module.exports = {
+  saveItemDoc, deleteItemDoc, readItemDoc, DOC_MAX_BYTES,
   stockStatus, listItems, getItem, getItemByCode, stockByArea, listAreas,
   recordTransaction, listTransactions, checkExpiry, usageSeries, dashboard, minStockList,
   listNotifications, httpError, today

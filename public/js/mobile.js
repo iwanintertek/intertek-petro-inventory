@@ -135,6 +135,7 @@ function renderTx(el) {
       <span class="mono" style="background:var(--bg);border-radius:6px;padding:4px 8px">${esc(it.code)}</span>
       <div><strong style="font-size:15px">${esc(it.name)}</strong><div class="muted" style="font-size:12px">Stok ${fmtNum(it.total_stock)} ${esc(it.unit)} · min ${fmtNum(it.min_stock)} · ${statusPill(it.status, it.status_label)}</div></div>
     </div>
+    ${mDocs(it)}
     <form id="tx" style="display:flex;flex-direction:column;gap:14px">
       <div><span class="lbl">Jumlah ${isIn ? 'masuk' : 'keluar'} (${esc(it.unit)})</span>
         <div class="stepper"><button type="button" data-step="-1" aria-label="Kurangi">−</button>
@@ -161,6 +162,17 @@ function renderTx(el) {
       go('done', { last: { type: S.mode, item: r.item, tx: r.transaction } });
     } catch (err) { toast(err.message, true); btn.disabled = false; }
   };
+}
+
+// ---------- Dokumen SDS / COA ----------
+/** Tombol buka & unduh SDS/COA. compact = sembunyikan baris dokumen yang belum ada (dipakai di daftar stok). */
+function mDocs(it, compact = false) {
+  const has = DOC_KINDS.filter(([k]) => it[k + '_key']);
+  if (compact && !has.length) return '<span class="muted" style="font-size:12px">SDS / COA belum diupload</span>';
+  const rows = (compact ? has : DOC_KINDS).map(([k, l]) => it[k + '_key']
+    ? `<span class="lbl-doc">${l}</span><a class="open" href="${docUrl(it, k)}" target="_blank" rel="noopener">Buka</a><a class="dl" href="${docUrl(it, k, true)}" download>Unduh</a>`
+    : `<span class="lbl-doc">${l}</span><span class="none muted">Belum diupload</span>`).join('');
+  return `<div class="m-docs"${compact ? ' style="margin-top:8px"' : ''}>${rows}</div>`;
 }
 
 // ---------- Registrasi ----------
@@ -190,8 +202,9 @@ async function renderStockLookup(el) {
   const load = async () => {
     const items = await api('/items?q=' + encodeURIComponent(S.q || ''));
     el.querySelector('#list').innerHTML = items.length ? items.map((i) => `
-      <div style="justify-content:space-between"><span><strong>${esc(i.name)}</strong><br><span class="mono muted" style="font-size:12px">${esc(i.code)} · ${esc(i.default_area_short || '')}</span></span>
-      <span style="text-align:right"><strong>${fmtNum(i.total_stock)} ${esc(i.unit)}</strong><br>${statusPill(i.status, i.status_label)}</span></div>`).join('') : '<div class="muted">Tidak ditemukan.</div>';
+      <div style="justify-content:space-between;flex-wrap:wrap"><span><strong>${esc(i.name)}</strong><br><span class="mono muted" style="font-size:12px">${esc(i.code)} · ${esc(i.default_area_short || '')}</span></span>
+      <span style="text-align:right"><strong>${fmtNum(i.total_stock)} ${esc(i.unit)}</strong><br>${statusPill(i.status, i.status_label)}</span>
+      <div style="flex-basis:100%">${mDocs(i, true)}</div></div>`).join('') : '<div class="muted">Tidak ditemukan.</div>';
   };
   let t;
   el.querySelector('[name=q]').oninput = (e) => { S.q = e.target.value; clearTimeout(t); t = setTimeout(load, 250); };

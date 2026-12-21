@@ -108,6 +108,29 @@ api.put('/items/:id', auth.requireAdmin, (req, res) => {
   res.json(inv.getItem(it.id));
 });
 
+// ---------- Dokumen SDS / COA ----------
+// Upload: body = isi file mentah, Content-Type = jenis file, header X-Filename = nama file (encodeURIComponent).
+api.put('/items/:id/docs/:kind', auth.requireAdmin, express.raw({ type: () => true, limit: inv.DOC_MAX_BYTES }), async (req, res) => {
+  let filename = '';
+  try { filename = decodeURIComponent(req.get('x-filename') || ''); } catch { /* abaikan */ }
+  res.json(await inv.saveItemDoc(req.params.id, req.params.kind, {
+    buffer: Buffer.isBuffer(req.body) ? req.body : null, contentType: req.get('content-type'), filename
+  }));
+});
+api.delete('/items/:id/docs/:kind', auth.requireAdmin, async (req, res) => {
+  res.json(await inv.deleteItemDoc(req.params.id, req.params.kind));
+});
+// Buka (inline) atau unduh (?download=1). Token boleh lewat ?token= agar bisa dibuka sebagai link biasa.
+api.get('/items/:id/docs/:kind', async (req, res) => {
+  const doc = await inv.readItemDoc(req.params.id, req.params.kind);
+  const ascii = doc.name.replace(/[^\x20-\x7E]/g, '_');
+  res.setHeader('Content-Type', doc.type);
+  res.setHeader('Content-Disposition', `${req.query.download === '1' ? 'attachment' : 'inline'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(doc.name)}`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.send(doc.buffer);
+});
+
 // ---------- Stok ----------
 api.get('/stock', (req, res) => res.json(inv.stockByArea(req.query.area_id ? Number(req.query.area_id) : null)));
 api.get('/min-stock', (req, res) => res.json(inv.minStockList()));
@@ -203,6 +226,7 @@ app.use('/api', api);
 
 // Error handler (Express 5 meneruskan error dari handler secara otomatis)
 app.use((err, req, res, next) => {
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Ukuran file / data terlalu besar.' });
   if (err.status && err.status < 500) return res.status(err.status).json({ error: err.message });
   console.error(err);
   res.status(500).json({ error: 'Terjadi kesalahan di server.' });

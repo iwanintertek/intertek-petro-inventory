@@ -438,10 +438,11 @@ async function renderItems(el) {
         </div>
       </div>
       ${items.length ? `<div class="table-wrap"><table class="tbl"><thead><tr>
-        <th>Kode / Barcode</th><th>Nama barang</th><th>Kategori</th><th>No. CAS</th><th>Satuan</th><th>Lokasi default</th><th>Kelas bahaya</th><th>Stok min.</th><th>Total stok</th>${isAdmin ? '<th></th>' : ''}</tr></thead><tbody>
+        <th>Kode / Barcode</th><th>Nama barang</th><th>Kategori</th><th>No. CAS</th><th>Satuan</th><th>Lokasi default</th><th>Kelas bahaya</th><th>Stok min.</th><th>Total stok</th><th>SDS / COA</th>${isAdmin ? '<th></th>' : ''}</tr></thead><tbody>
         ${items.map((r) => `<tr><td class="mono">${esc(r.code)}</td><td style="font-weight:500">${esc(r.name)}</td><td class="muted">${esc(r.category || '—')}</td>
           <td class="mono muted">${esc(r.cas || '—')}</td><td>${esc(r.unit)}</td><td>${esc(r.default_area_short || '—')}</td><td>${esc(r.hazard || '—')}</td>
           <td>${fmtNum(r.min_stock)} ${esc(r.unit)}</td><td>${fmtNum(r.total_stock)} ${esc(r.unit)} ${statusPill(r.status, r.status_label)}</td>
+          <td><div class="doc-cell">${DOC_KINDS.map(([k, l]) => docButtons(r, k, l, isAdmin)).join('')}</div></td>
           ${isAdmin ? `<td><button class="btn-link" data-edit="${r.id}">Edit</button></td>` : ''}</tr>`).join('')}
       </tbody></table></div>` : '<div class="empty">Belum ada barang. Klik "Registrasi barang baru".</div>'}
     </div>`;
@@ -449,6 +450,34 @@ async function renderItems(el) {
   el.querySelector('#clear-q')?.addEventListener('click', () => { state.itemSearch = ''; root.querySelector('#global-search').q.value = ''; route(); });
   el.querySelector('#print-all').onclick = () => window.open('/label.html?codes=' + encodeURIComponent(items.map((i) => i.code).join(',')), '_blank');
   el.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => openItemModal(items.find((i) => i.id === Number(b.dataset.edit)), route));
+  el.querySelectorAll('[data-doc-up]').forEach((b) => b.onclick = async () => {
+    const [id, kind] = b.dataset.docUp.split(':');
+    const label = kind.toUpperCase();
+    b.disabled = true; b.textContent = 'Mengupload…';
+    try {
+      const it = await pickAndUploadDoc({ id }, kind);
+      if (it) { toast(`${label} untuk ${it.name} tersimpan.`); route(); return; }
+    } catch (err) { toast(err.message, true); }
+    route();
+  });
+  el.querySelectorAll('[data-doc-del]').forEach((b) => b.onclick = async () => {
+    const [id, kind] = b.dataset.docDel.split(':');
+    const it = items.find((i) => i.id === Number(id));
+    if (!window.confirm(`Hapus ${kind.toUpperCase()} untuk ${it.name}?`)) return;
+    try { await api(`/items/${id}/docs/${kind}`, { method: 'DELETE' }); toast(`${kind.toUpperCase()} dihapus.`); route(); }
+    catch (err) { toast(err.message, true); }
+  });
+}
+
+/** Tombol dokumen SDS/COA di tabel database barang. */
+function docButtons(item, kind, label, isAdmin) {
+  if (item[kind + '_key']) {
+    return `<div class="doc-row"><a class="doc-chip has" href="${docUrl(item, kind)}" target="_blank" rel="noopener" title="${esc(item[kind + '_name'])} · diupload ${esc(fmtDate(item[kind + '_uploaded_at']))}">${label}</a>
+      ${isAdmin ? `<button class="btn-link" data-doc-up="${item.id}:${kind}" title="Ganti file ${label}">Ganti</button><button class="btn-link doc-del" data-doc-del="${item.id}:${kind}" title="Hapus ${label}">Hapus</button>` : ''}</div>`;
+  }
+  return isAdmin
+    ? `<div class="doc-row"><button class="doc-chip up" data-doc-up="${item.id}:${kind}">↑ Upload ${label}</button></div>`
+    : `<div class="doc-row"><span class="muted" style="font-size:12px">${label}: —</span></div>`;
 }
 
 function openItemModal(item = {}, onSaved) {
